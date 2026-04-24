@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Desigualdade Digital</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+:root {
+    --accent:#00f2fe;
+    --danger:#ef4444;
+    --bg:#080a10;
+    --happy:#22c55e;
+}
+
+body { background:var(--bg); color:#fff; font-family:'Segoe UI'; padding:15px; }
+.container { max-width:900px; margin:auto; }
+.tela { display:none; }
+.ativa { display:block; }
+
+.card {
+    background:rgba(255,255,255,0.07);
+    padding:15px;
+    border-radius:12px;
+    margin-bottom:10px;
+    border-left:4px solid var(--accent);
+}
+.card-danger { border-left-color: var(--danger); }
+
+button {
+    padding:12px;
+    border:none;
+    border-radius:10px;
+    background:var(--accent);
+    cursor:pointer;
+    width:100%;
+    margin-top:10px;
+}
+.btn-sec { background:rgba(255,255,255,0.1); color:#fff; }
+
+input {
+    width:100%;
+    padding:12px;
+    border-radius:10px;
+    border:1px solid #333;
+    background:#111;
+    color:#fff;
+}
+
+#map { height:300px; margin-top:10px; border-radius:10px; }
+
+.comp-container { margin:15px 0; }
+.comp-bar-bg { height:10px; background:#222; border-radius:5px; position:relative; }
+.comp-bar-fill { height:100%; border-radius:5px; background:var(--accent); transition:1s; }
+.media-mundial-mark {
+    position:absolute; top:-5px;
+    width:3px; height:20px;
+    background:#fff;
+}
+
+.status-game-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; }
+.barra { height:8px; background:#222; }
+.progresso { height:100%; transition:0.5s; }
+
+.vitoria {
+    text-align:center;
+    font-size:22px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<div class="tela ativa" id="tela1">
+<h1>🌐 Desigualdade Digital</h1>
+
+<div class="card card-danger">
+<b>Desigualdade Social:</b>
+<p>Distribuição desigual de renda, oportunidades e acesso à tecnologia.</p>
+</div>
+
+<div class="card">
+<b>Letramento vs Alfabetização Digital:</b>
+<p>Alfabetização é o básico. Letramento é usar tecnologia para gerar oportunidades reais.</p>
+</div>
+
+<button onclick="ir('tela2')">📊 Analisar Região</button>
+<button class="btn-sec" onclick="ir('tela4')">🎮 Jogar</button>
+</div>
+
+<div class="tela" id="tela2">
+<h2>📍 Análise</h2>
+<input id="ipt-local" placeholder="Clique no mapa ou digite">
+<button onclick="fazerAnalise()">Gerar Relatório</button>
+<div id="map"></div>
+<button class="btn-sec" onclick="ir('tela1')">Voltar</button>
+</div>
+
+<div class="tela" id="tela3">
+<h2>📑 Resultado</h2>
+
+<div class="comp-container">
+<small>Letramento vs Média Mundial (48%)</small>
+<div class="comp-bar-bg">
+<div id="bar-fill" class="comp-bar-fill"></div>
+<div class="media-mundial-mark" style="left:48%"></div>
+</div>
+</div>
+
+<div id="status-media" class="card"></div>
+<div id="grid" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;"></div>
+<div class="card" id="txt"></div>
+
+<button onclick="ir('tela2')">Nova análise</button>
+</div>
+
+<div class="tela" id="tela4">
+<h2>🎮 Simulador</h2>
+
+<div class="status-game-3">
+<div class="card"><small>Letramento</small><div class="barra"><div id="p-let" class="progresso" style="background:var(--accent); width:20%"></div></div></div>
+<div class="card"><small>Desigualdade</small><div class="barra"><div id="p-des" class="progresso" style="background:var(--danger); width:80%"></div></div></div>
+<div class="card"><small>Felicidade 😊</small><div class="barra"><div id="p-fel" class="progresso" style="background:var(--happy); width:50%"></div></div></div>
+</div>
+
+<div class="card" id="j-box">
+<h3 id="j-t"></h3>
+<p id="j-d"></p>
+<div id="j-o"></div>
+</div>
+
+<button class="btn-sec" onclick="ir('tela1')">Sair</button>
+</div>
+
+</div>
+
+<script>
+
+// navegação
+function ir(id){
+document.querySelectorAll('.tela').forEach(t=>t.classList.remove('ativa'));
+document.getElementById(id).classList.add('ativa');
+if(id=="tela2") initMap();
+if(id=="tela4") resetJogo();
+}
+
+// mapa
+let map, marker;
+
+function initMap(){
+if(map){ setTimeout(()=>map.invalidateSize(),100); return; }
+
+map = L.map('map').setView([-15,-55],3);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+map.on('click', async (e)=>{
+if(marker) map.removeLayer(marker);
+marker = L.marker(e.latlng).addTo(map);
+
+try{
+let r = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${e.latlng.lat}&lon=${e.latlng.lng}&format=json`);
+let d = await r.json();
+
+let cidade = d.address.city || d.address.town || d.address.village || "";
+let pais = d.address.country || "";
+
+document.getElementById("ipt-local").value = (cidade?cidade+", ":"")+pais;
+}catch{
+document.getElementById("ipt-local").value = "Local desconhecido";
+}
+});
+}
+
+// análise ajustada
+function fazerAnalise(){
+let txt = document.getElementById("ipt-local").value.toLowerCase();
+if(!txt) return alert("Escolha um local!");
+
+let d;
+
+// 🔴 pior
+if(txt.includes("morungaba") || txt.includes("suldao do sul") || txt.includes("suldão do sul")){
+d={n:55,l:25,m:"Muito Baixa",r:"Muito Desigual",msg:"Região com baixa inclusão digital e poucas oportunidades."};
+}
+
+// 🟡 médio
+else if(txt.includes("itatiba")){
+d={n:75,l:45,m:"Média",r:"Desigual",msg:"Boa infraestrutura, mas ainda com desigualdade."};
+}
+
+// 🟡 brasil
+else if(txt.includes("brasil")){
+d={n:75,l:45,m:"Média",r:"Desigual",msg:"Desigualdade regional impacta o letramento."};
+}
+
+// 🟢 topo
+else if(txt.includes("noruega")||txt.includes("canada")||txt.includes("alemanha")){
+d={n:96,l:90,m:"Muito Alta",r:"Equilibrada",msg:"Alta inclusão digital."};
+}
+
+// 🔴 global ruim
+else if(txt.includes("africa")||txt.includes("angola")||txt.includes("congo")){
+d={n:30,l:15,m:"Muito Baixa",r:"Extrema",msg:"Baixo acesso tecnológico."};
+}
+
+else{
+d={n:65,l:40,m:"Média",r:"Desigual",msg:"Região em desenvolvimento."};
+}
+
+ir('tela3');
+
+document.getElementById("bar-fill").style.width = d.l + "%";
+
+let status = d.l >= 48 ? "🟢 ACIMA DA MÉDIA" : "🔴 ABAIXO DA MÉDIA";
+document.getElementById("status-media").innerText = status;
+
+document.getElementById("grid").innerHTML = `
+<div class="card">📶 Internet: ${d.n}%</div>
+<div class="card">🎓 Letramento: ${d.l}%</div>
+<div class="card">🚀 Mobilidade: ${d.m}</div>
+<div class="card">💰 Renda: ${d.r}</div>
+`;
+
+document.getElementById("txt").innerText = d.msg;
+}
+
+// jogo
+const perguntas = [
+{t:"Política Social", d:"Famílias em pobreza.", o:[
+{n:"Bolsa Família", l:15,d:-20,f:20},
+{n:"Criar empregos", l:20,d:-15,f:15},
+{n:"Ignorar", l:-10,d:15,f:-20}
+]},
+{t:"Emprego", d:"Desemprego alto.", o:[
+{n:"Cursos", l:20,d:-15,f:15},
+{n:"Nada", l:-10,d:10,f:-10}
+]},
+{t:"Saúde", d:"Sistema ruim.", o:[
+{n:"Investir", l:10,d:-15,f:20},
+{n:"Ignorar", l:0,d:10,f:-20}
+]},
+{t:"Economia", d:"Poucas empresas.", o:[
+{n:"Incentivar", l:15,d:-10,f:15},
+{n:"Nada", l:-5,d:10,f:-10}
+]},
+{t:"Tecnologia", d:"Sem internet.", o:[
+{n:"WiFi público", l:15,d:-10,f:10},
+{n:"Ignorar", l:-5,d:5,f:-5}
+]}
+];
+
+let fase, pL, pD, pF, perguntasAtuais;
+
+function shuffle(a){ return a.sort(()=>Math.random()-0.5); }
+
+function resetJogo(){
+fase=0; pL=20; pD=80; pF=50;
+perguntasAtuais = shuffle([...perguntas]);
+atualizarJogo();
+}
+
+function atualizarJogo(){
+
+if(fase>=perguntasAtuais.length){
+
+let ranking;
+
+if(pL>80 && pF>80 && pD<40){
+ranking="👑 Prefeito Lendário";
+}
+else if(pL>65 && pF>65){
+ranking="🏆 Mestre da Gestão";
+}
+else if(pL>50){
+ranking="🥇 Prefeito Promissor";
+}
+else if(pL>35){
+ranking="🥈 Gestor em Desenvolvimento";
+}
+else{
+ranking="🥉 Prefeito em Crise";
+}
+
+document.getElementById("j-box").innerHTML = `
+<div class="vitoria">
+<h2>${ranking}</h2>
+<p>Letramento: ${pL}% | Felicidade: ${pF}%</p>
+<button onclick="resetJogo()">Jogar novamente</button>
+</div>
+`;
+return;
+}
+
+let p = perguntasAtuais[fase];
+let ops = shuffle([...p.o]);
+
+document.getElementById("j-t").innerText=p.t;
+document.getElementById("j-d").innerText=p.d;
+
+document.getElementById("j-o").innerHTML =
+ops.map(o=>`<button onclick="jogar(${o.l},${o.d},${o.f})">${o.n}</button>`).join("");
+}
+
+function jogar(l,d,f){
+pL+=l; pD+=d; pF+=f;
+
+pL=Math.max(0,Math.min(100,pL));
+pD=Math.max(0,Math.min(100,pD));
+pF=Math.max(0,Math.min(100,pF));
+
+document.getElementById("p-let").style.width=pL+"%";
+document.getElementById("p-des").style.width=pD+"%";
+document.getElementById("p-fel").style.width=pF+"%";
+
+fase++;
+atualizarJogo();
+}
+
+</script>
+
+</body>
+</html>
